@@ -1,6 +1,6 @@
 [package]
 name = "genie1"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2021"
 description = "Genie 1 — the chat as a real app"
 authors = ["xEarn DAO"]
@@ -23,6 +23,7 @@ tauri = { version = "2", features = [] }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+tokio = { version = "1", features = ["time"] }
 
 # THE WALLET HANDOFF. A wallet extension injects window.ethereum into a browser TAB; this app's
 # webview is not a tab and never gets it, so a Connect button in the window can only ever be

@@ -274,4 +274,7 @@ if __name__ == "__main__":
     print(f"⬢ genie-1 on :{PORT}  ·  {docs} proven skills indexed  ·  upstream {UPSTREAM_MODEL}")
     print(f"   egress: {egress}")
     print(f"   base_url = http://localhost:{PORT}/v1   (drop-in OpenAI — change one line)")
-    ThreadingHTTPServer(("0.0.0.0", PORT), H).serve_forever()
+    # Open mode (the desktop app's own local brain) answers without a key, so it must only answer
+    # THIS machine: bind loopback. A keyed server keeps listening on every interface.
+    BIND = os.environ.get("GENIE_BIND") or ("127.0.0.1" if OPEN_MODE else "0.0.0.0")
+    ThreadingHTTPServer((BIND, PORT), H).serve_forever()

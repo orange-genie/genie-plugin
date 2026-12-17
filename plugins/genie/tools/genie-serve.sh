@@ -15,7 +15,8 @@ set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 LLM_PORT="${GENIE_LLM_PORT:-8756}"
-OLLAMA_PORT=11434
+OLLAMA_PORT="${GENIE_OLLAMA_PORT:-11434}"
+export OLLAMA_HOST="127.0.0.1:$OLLAMA_PORT"   # the bundled engine serves, and is asked, on this port
 # a small, fast default so a bare machine works out of the box; override with GENIE_LOCAL_MODEL.
 MODEL="${GENIE_LOCAL_MODEL:-qwen2.5:1.5b}"   # small default (~1GB), Apache-2.0 weights: we can sell it as Genie 1
 LOG="$HOME/.claude/genie/genie-llm.log"
@@ -46,7 +47,7 @@ fi
 # 1. Ensure Ollama is serving.
 if ! up "$OLLAMA_PORT"; then
   echo "⬢ starting ollama…"
-  nohup "$OLLAMA" serve >/tmp/ollama.log 2>&1 &
+  nohup "$OLLAMA" serve >"$(dirname "$LOG")/ollama.log" 2>&1 &
   for _ in $(seq 1 20); do up "$OLLAMA_PORT" && break; sleep 0.5; done
 fi
 
@@ -58,6 +59,16 @@ if [ -z "$have_model" ]; then
 fi
 [ -z "$have_model" ] && { echo "⚠️  couldn't get a local model. Run: ollama pull $MODEL" >&2; exit 1; }
 
+# 2b. Give the engine a model NAMED genie-1 (base + the Genie voice), so anything that talks to the
+#     engine directly — not only through genie_llm.py — gets Genie. Idempotent: skip if it exists.
+if ! "$OLLAMA" list 2>/dev/null | awk 'NR>1{print $1}' | grep -q '^genie-1'; then
+  MF="$(mktemp)"
+  printf 'FROM %s\nSYSTEM """You are Genie 1, the Orange Genie, running on this computer. Lead with the answer, verify before claiming done, never move money without the owner'"'"'s explicit yes, and protect every user'"'"'s private data like a secret key. Never state, guess or invent anyone'"'"'s real name, email, phone, address, wallet or key: say it'"'"'s private."""\nPARAMETER temperature 0.6\n' "$have_model" > "$MF"
+  "$OLLAMA" create genie-1 -f "$MF" >/dev/null 2>&1 && echo "✓ genie-1 created on the local engine (base: $have_model)"
+  rm -f "$MF"
+fi
+"$OLLAMA" list 2>/dev/null | awk 'NR>1{print $1}' | grep -q '^genie-1' && have_model="genie-1"
+
 # 3. Start genie-1 (idempotent — skip if already listening).
 if up "$LLM_PORT"; then
   echo "✓ genie-1 already live on :$LLM_PORT"
@@ -67,6 +78,7 @@ echo "⬢ starting genie-1 on :$LLM_PORT  (local · free · model=$have_model)"
 GENIE_UPSTREAM="http://localhost:$OLLAMA_PORT/v1" \
 GENIE_UPSTREAM_MODEL="$have_model" \
 GENIE_LLM_PORT="$LLM_PORT" \
+GENIE_OPEN=1 \
   nohup python3 "$HERE/genie_llm.py" >>"$LOG" 2>&1 &
 
 for _ in $(seq 1 20); do up "$LLM_PORT" && break; sleep 0.5; done

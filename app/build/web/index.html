@@ -820,7 +820,7 @@ $('#ask').addEventListener('submit', async e=>{
       // it just spoke — hold the speaking face for about as long as reading takes
       if(window.ENGINE && ENGINE.react)
         ENGINE.react('speaking', Math.min(9, 2 + d.reply.split(/\s+/).length * 0.28));
-      $('#fPend').textContent=d.pending;
+      if(d.pending!=null) $('#fPend').textContent=d.pending;
       const f=await (await fetch('/api/face?id='+TID)).json();
       renderHistory(f.history||[]);
     }
@@ -2144,5 +2144,6 @@ window.addEventListener("load", function () {
   window.__railView = function () { return current; };
 })();
 </script>
+<script src="embed/firstrun.js"></script>
 </body>
 </html>

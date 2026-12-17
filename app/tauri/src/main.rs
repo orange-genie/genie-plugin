@@ -16,6 +16,8 @@ use serde::Serialize;
 use std::collections::HashMap;
 use tauri::Emitter;
 
+mod engine;
+
 const ORIGIN: &str = "https://xearn.com";
 
 #[derive(Serialize)]
@@ -51,8 +53,34 @@ async fn api_fetch(
         return Err(format!("refused: {path} is not an API path"));
     }
 
-    let url = format!("{ORIGIN}{path}");
     let verb = method.unwrap_or_else(|| "GET".into()).to_uppercase();
+
+    // GENIE 1 ON THIS COMPUTER. Once the local engine is ready, a chat to Genie 1 is answered
+    // here and never leaves the machine. A person who picked another model (with their own key)
+    // still goes to the server, and so does every chat sent before the engine finished setting up.
+    if path == "/api/chat" && verb == "POST" {
+        let picked = headers.as_ref()
+            .and_then(|h| h.iter().find(|(k, _)| k.eq_ignore_ascii_case("x-genie-model")))
+            .map(|(_, v)| v.as_str()).unwrap_or("genie-1");
+        if picked == "genie-1" {
+            if let Some((port, model)) = engine::ready() {
+                let v: serde_json::Value = body.as_deref()
+                    .and_then(|b| serde_json::from_str(b).ok()).unwrap_or_default();
+                let text = v["text"].as_str().unwrap_or("").to_string();
+                let face = v["id"].to_string();
+                if !text.is_empty() {
+                    if let Ok(reply) = engine::chat(port, &model, &face, &text).await {
+                        let out = serde_json::json!({ "reply": reply, "local": true });
+                        return Ok(ApiReply { status: 200, body: out.to_string(),
+                                             content_type: "application/json".into() });
+                    }
+                    // a local failure falls through to the hosted Genie 1 — the person gets an answer
+                }
+            }
+        }
+    }
+
+    let url = format!("{ORIGIN}{path}");
 
     let client = reqwest::Client::builder()
         .user_agent("Genie1-desktop")
@@ -88,6 +116,12 @@ async fn api_fetch(
     let body = res.text().await.map_err(|e| e.to_string())?;
 
     Ok(ApiReply { status, body, content_type })
+}
+
+/// Where the local engine is in its first-run setup — the first-run screen polls this.
+#[tauri::command]
+fn engine_status() -> engine::Status {
+    engine::status()
 }
 
 /// Open a URL in the SYSTEM browser, not in this window.
@@ -156,6 +190,13 @@ fn main() {
             // an address is only useful for READING what a wallet holds, and everything that
             // signs still happens in the wallet's own window.
             use tauri_plugin_deep_link::DeepLinkExt;
+            // Stand up Genie 1 on this computer, in the background — the window never waits.
+            {
+                use tauri::Manager;
+                if let Ok(data) = app.path().app_data_dir() {
+                    tauri::async_runtime::spawn(engine::setup(data));
+                }
+            }
             let handle = app.handle().clone();
             app.deep_link().on_open_url(move |event| {
                 for url in event.urls() {
@@ -164,7 +205,11 @@ fn main() {
             });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![api_fetch, open_external])
-        .run(tauri::generate_context!())
-        .expect("Genie 1 failed to start");
+        .invoke_handler(tauri::generate_handler![api_fetch, open_external, engine_status])
+        .build(tauri::generate_context!())
+        .expect("Genie 1 failed to start")
+        .run(|_app, event| {
+            // the engine we started goes when the app goes; one the person runs themselves stays
+            if let tauri::RunEvent::Exit = event { engine::shutdown(); }
+        });
 }
