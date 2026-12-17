@@ -58,8 +58,9 @@
     }
   }
 
+  // The chat page shows its own status in the model button; the pill is for pages without one.
   var pill = document.createElement("div"); pill.id = "frPill";
-  document.body.appendChild(pill);
+  if (!document.getElementById("engineStatus")) document.body.appendChild(pill);
 
   var box = null;
   if (!localStorage.getItem(DONE)) {
