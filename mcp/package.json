@@ -1,0 +1,17 @@
+{
+  "name": "orange-genie-mcp",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Genie MCP server — the doorway into the consumer Claude app (remote MCP connector). Wraps the orange-genie chain API + the Bazaar meter/ledger.",
+  "main": "server.mjs",
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.29.0",
+    "express": "^5.2.1",
+    "tweetnacl": "^1.0.3",
+    "zod": "^4.4.3"
+  }
+}
