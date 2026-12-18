@@ -221,7 +221,17 @@ post() { # post <src_id> <type> <symbol> <summary> <body> [data_json]
   fi
   rm -f "$_cerr"
   case "$_code" in
-    2*) printf '%s' "$_body"; return 0 ;;
+    2*) # The server keeps a write from a .agent name it can't verify yet (not held, or no key
+        # bound) by filing it under the shared 'genie' pool and replying fell_back:true. It still
+        # landed, but NOT under the name — say so, with the one step that fixes it.
+        if printf '%s' "$_body" | grep -q '"fell_back": *true'; then
+          local _why; _why="$(printf '%s' "$_body" | $PY -c 'import json,sys
+try: print(json.load(sys.stdin).get("reason",""))
+except: print("")' 2>/dev/null)"
+          echo "ℹ️  saved to the shared genie pool, not under $mk${_why:+ ($_why)}." >&2
+          echo "   To write as $mk: python3 \"$(dirname "${BASH_SOURCE[0]}")/agent_key.py\" init $mk, then open the bind link it prints. Skills already in the pool can be claimed after." >&2
+        fi
+        printf '%s' "$_body"; return 0 ;;
     # TRANSIENT, NOT A REJECTION — chain skill `cursor-safety-skip-only-malformed-data`:
     # retry infrastructure errors, only skip genuine data errors. 429 (rate limit) and 5xx
     # (server/DB down) are the server saying "not now", not "never", so they belong in the
