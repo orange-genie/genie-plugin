@@ -62,6 +62,22 @@ button{font:inherit;color:inherit}
 .app.noside{grid-template-columns:0 1fr}
 .app.noside.canvas{grid-template-columns:0 minmax(380px,1fr) minmax(420px,1.15fr)}
 .app.noside .side{display:none}
+.scrim{display:none}
+
+/* ── phone: the sidebar becomes a drawer, the preview a full screen ───────────── */
+@media (max-width:760px){
+  .app,.app.canvas,.app.wide,.app.noside,.app.noside.canvas{grid-template-columns:1fr;height:100dvh}
+  .side,.app.noside .side{display:flex;position:fixed;top:0;bottom:0;left:0;width:min(300px,84vw);z-index:40;
+    transform:translateX(-102%);transition:transform .22s ease;padding-top:calc(12px + env(safe-area-inset-top))}
+  .app.sideopen .side{transform:none}
+  .app.sideopen .scrim{display:block;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:39}
+  #showSide{display:flex!important}
+  .head{padding-top:env(safe-area-inset-top);height:calc(52px + env(safe-area-inset-top))}
+  .dock{padding-bottom:env(safe-area-inset-bottom)}
+  .canvas-p{position:fixed;inset:0;z-index:45;border-left:0;padding-top:env(safe-area-inset-top)}
+  .app.wide .main{display:flex}
+  .col{padding:0 14px}
+}
 
 /* ── sidebar (the standard one) ─────────────────────────────────────────────── */
 .mac .side{padding-top:34px}
@@ -240,6 +256,7 @@ button{font:inherit;color:inherit}
     </div>
   </aside>
 
+  <div class="scrim" id="scrim"></div>
   <main class="main">
     <div class="head">
       <button class="ib" id="showSide" title="Open sidebar" style="display:none"><svg><use href="#i-side"/></svg></button>
@@ -386,8 +403,21 @@ button{font:inherit;color:inherit}
   };
   $("#findBtn").onclick = function () { var f = $("#find"); f.classList.toggle("on"); if (f.classList.contains("on")) f.focus(); else { f.value = ""; query = ""; paintSide(); } };
   $("#find").oninput = function () { query = this.value.trim().toLowerCase(); paintSide(); };
-  $("#hideSide").onclick = function () { app.classList.add("noside"); $("#showSide").style.display = "flex"; };
-  $("#showSide").onclick = function () { app.classList.remove("noside"); this.style.display = "none"; };
+  var phone = window.matchMedia("(max-width:760px)");
+  $("#hideSide").onclick = function () {
+    if (phone.matches) { app.classList.remove("sideopen"); return; }
+    app.classList.add("noside"); $("#showSide").style.display = "flex";
+  };
+  $("#showSide").onclick = function () {
+    if (phone.matches) { app.classList.add("sideopen"); return; }
+    app.classList.remove("noside"); this.style.display = "none";
+  };
+  $("#scrim").onclick = function () { app.classList.remove("sideopen"); };
+  // On a phone, picking anything in the drawer (a chat, Ask Genie, a project) closes it.
+  document.querySelector(".side").addEventListener("click", function (e) {
+    if (phone.matches && e.target.closest("button.item, .recent, .proj-chat, [data-chat]") && !e.target.closest("#findBtn, #addProj"))
+      setTimeout(function () { app.classList.remove("sideopen"); }, 0);
+  });
 
   // ── conversation ────────────────────────────────────────────────────────────────
   var STARTERS = ["Make me a landing page for my business", "Write a cold email that gets replies",
