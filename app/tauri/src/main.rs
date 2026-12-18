@@ -206,7 +206,7 @@ fn main() {
             });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![api_fetch, open_external, engine_status, xpost::x_open, xpost::x_post])
+        .invoke_handler(tauri::generate_handler![api_fetch, open_external, engine_status, xpost::x_open, xpost::x_post, xpost::x_task])
         .build(tauri::generate_context!())
         .expect("Genie 1 failed to start")
         .run(|_app, event| {

@@ -187,6 +187,16 @@ button{font:inherit;color:inherit}
 .round{width:34px;height:34px;border-radius:50%;justify-content:center;padding:0}
 .cbody{flex:1;min-height:0;background:#fff}
 .cbody iframe,.cbody img,.cbody video{width:100%;height:100%;border:0;display:block;object-fit:contain;background:#0a0a0a}
+.xcard{border:1px solid #2a2a2a;background:#111;border-radius:14px;padding:12px 14px;margin:4px 0 12px;max-width:620px}
+.xcard .xh{display:flex;align-items:center;gap:8px;font:12px var(--mono);color:var(--dim);margin-bottom:6px}
+.xcard .xh svg{width:13px;height:13px}
+.xcard .xh .live{width:7px;height:7px;border-radius:50%;background:var(--blue);animation:xp 1.4s ease-in-out infinite}
+@keyframes xp{50%{opacity:.35}}
+.xcard .xt{white-space:pre-wrap}
+.xcard .xq{margin-top:8px;padding:8px 10px;border-left:2px solid #333;color:var(--dim);white-space:pre-wrap;font-size:14px}
+.xcard .xl{margin-top:8px;display:flex;flex-wrap:wrap;gap:6px;max-height:180px;overflow:auto}
+.xcard .xl a{font:12px var(--mono);background:#1b1b1b;border:1px solid #2a2a2a;border-radius:999px;padding:3px 9px;color:var(--ink);text-decoration:none}
+.xcard .xb{display:flex;gap:8px;margin-top:10px}
 .xm{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:center;justify-content:center;z-index:50}
 .xm.on{display:flex}
 .xbox{width:min(520px,92vw);background:#121212;border:1px solid #2a2a2a;border-radius:16px;padding:18px}
@@ -439,6 +449,7 @@ button{font:inherit;color:inherit}
     var h = '<div class="col">';
     cur.msgs.forEach(function (m, i) {
       if (m.role === "user") { h += '<div class="u"><div>' + esc(m.content) + "</div></div>"; return; }
+      if (m.x) { h += xCard(m, i); return; }
       var secs = ((m.ms || 0) / 1000).toFixed(1);
       h += '<div class="g"><div class="worked"><i>›</i>Worked for ' + secs + "s</div>" +
         '<div class="steps"><div><span class="ok">✓</span> ' + esc(m.where || "Answered") + "</div>" +
@@ -457,6 +468,10 @@ button{font:inherit;color:inherit}
   feed.addEventListener("click", function (e) {
     var w = e.target.closest(".worked"); if (w) { w.classList.toggle("open"); return; }
     var f = e.target.closest("[data-f]"); if (f) { show(files[f.getAttribute("data-f")]); return; }
+    var xg = e.target.closest("[data-xgo]");
+    if (xg) { xUnfollowAll(+xg.getAttribute("data-xgo")); return; }
+    var xc = e.target.closest("[data-xcancel]");
+    if (xc) { var cm = cur.msgs[+xc.getAttribute("data-xcancel")]; cm.x.state = "cancelled"; cm.content = "Left them as they are."; save(); paint(); return; }
     var xp = e.target.closest("[data-xpost]");
     if (xp) { xCompose(plain(cur.msgs[+xp.getAttribute("data-xpost")].content)); return; }
     var c = e.target.closest("[data-copy]");
@@ -493,6 +508,8 @@ button{font:inherit;color:inherit}
   }
 
   function ask(text) {
+    var it = xIntent(text);
+    if (it) return xDo(text, it);
     if (!cur) {
       cur = { id: uid(), title: text.slice(0, 48), msgs: [], project: pendingProject, at: Date.now() };
       chats.unshift(cur); pendingProject = null;
@@ -575,8 +592,110 @@ button{font:inherit;color:inherit}
   $("#xBtn").onclick = function () {
     if (core) core.invoke("x_open"); else window.open("https://x.com/home", "_blank");
   };
+
+  // ── Genie works X: what you type becomes clicks in the X window ─────────────────
+  function unq(t) { return String(t || "").trim().replace(/^["'\u201c\u2018]([\s\S]*)["'\u201d\u2019]$/, "$1").trim(); }
+  function lastReply() {
+    if (!cur) return null;
+    for (var i = cur.msgs.length - 1; i >= 0; i--) if (cur.msgs[i].role === "assistant" && !cur.msgs[i].x) return cur.msgs[i].content;
+    return null;
+  }
+  // What to post out of a Genie reply: a quoted block if there is one, else the reply minus a
+  // lead-in line like "Here's a post:".
+  function draftOf(t) {
+    var p = plain(t), q = /[\u201c"]([^\u201d"]{20,})[\u201d"]/.exec(p);
+    if (q) return q[1].trim();
+    var lines = p.split("\n"); if (lines.length > 1 && /:\s*$/.test(lines[0])) lines.shift();
+    return lines.join("\n").trim();
+  }
+  var STOP = /^(the|for|my|accounts?|people|them|ones|any|all|of|and|or|just|only|me|follow|followers?|following|back|account|from|who|that|those|anyone|anybody|everyone|everybody|on|x|twitter|ones?|please)$/i;
+  function xIntent(t) {
+    var s = t.trim(), m;
+    if (/\bunfollow\b/i.test(s) && /(n'?t|not|never)\s+follow|follows?\s+(me\s+)?back|non.?follow|aren'?t following/i.test(s)) {
+      var keep = [], k = /\b(?:except(?: for)?|but not|but|keep|other than|besides|apart from)\b([\s\S]*)$/i.exec(s);
+      if (k) keep = k[1].split(/[\s,&]+/).map(function (x) { return x.replace(/[^\w@]/g, "").replace(/^@/, ""); })
+        .filter(function (x) { return x && x.length > 1 && !STOP.test(x); });
+      return { kind: "scan", keep: keep };
+    }
+    if ((m = /^(un)?follow\s+@?([A-Za-z0-9_]{1,15})\s*$/i.exec(s))) return { kind: "follow", target: m[2], un: !!m[1] };
+    if ((m = /\brepl(?:y|ies)\s+(?:to\s+)?(https?:\/\/(?:www\.|mobile\.)?(?:x|twitter)\.com\/[A-Za-z0-9_]+\/status\/\d+)\S*\s*(?:with|saying|:|-)?\s*([\s\S]+)$/i.exec(s)))
+      return { kind: "reply", url: m[1], text: unq(m[2]) };
+    if ((m = /^(?:please\s+|go\s+ahead\s+and\s+|now\s+|ok\s+|okay\s+)?(?:post|tweet)\b\s*(?:(?:this|that|it)\b\s*)?(?:(?:on|to)\s+(?:x|twitter)\b\s*)?(?:for me\b\s*)?[:\-\u2013\u2014]?\s*([\s\S]*)$/i.exec(s))) {
+      var txt = unq(m[1]);
+      if (!txt || /^(this|that|it|the last one|your (last )?(reply|answer|one))[.!]?$/i.test(txt)) {
+        var last = lastReply(); return last ? { kind: "post", text: draftOf(last) } : null;
+      }
+      if (/^(about|something|a (post|tweet|thread)\b|an? )/i.test(txt)) return null;   // a request to write one
+      return { kind: "post", text: txt };
+    }
+    if (/^(sign|log)\s*in\s+(to\s+)?(x|twitter)\b|^connect\s+(my\s+)?(x|twitter)\b|^which (x )?account/i.test(s)) return { kind: "whoami" };
+    return null;
+  }
+  function xCard(m, i) {
+    var x = m.x, live = x.state === "working";
+    var h = '<div class="g"><div class="xcard"><div class="xh">' + (live ? '<i class="live"></i>' : '<svg><use href="#i-xlogo"/></svg>') +
+      "X" + (x.handle ? " · @" + esc(x.handle) : "") + "</div>" +
+      '<div class="xt">' + esc(m.content) + "</div>";
+    if (x.quote) h += '<div class="xq">' + esc(x.quote) + "</div>";
+    if (x.list && x.list.length && x.state !== "working") h += '<div class="xl">' + x.list.map(function (u) {
+      return '<a href="https://x.com/' + esc(u) + '" target="_blank" rel="noopener">@' + esc(u) + "</a>"; }).join("") + "</div>";
+    if (x.state === "confirm") h += '<div class="xb"><button class="xgo" data-xgo="' + i + '">Unfollow ' + x.list.length + "</button>" +
+      '<button class="xno" data-xcancel="' + i + '">Keep them</button></div>';
+    return h + "</div></div>";
+  }
+  var xRuns = {};
+  function xStart(msg, task) {
+    task.id = uid(); xRuns[task.id] = msg; msg.x.state = "working"; save(); paint();
+    core.invoke("x_task", { task: task }).catch(function (e) { msg.x.state = "done"; msg.content = String(e); save(); paint(); });
+  }
+  function xDo(text, it) {
+    if (!cur) { cur = { id: uid(), title: text.slice(0, 48), msgs: [], project: pendingProject, at: Date.now() }; chats.unshift(cur); pendingProject = null; }
+    cur.msgs.push({ role: "user", content: text });
+    var msg = { role: "assistant", content: "", x: { kind: it.kind } };
+    cur.msgs.push(msg);
+    if (!core) {   // in a browser: X's own post box in a new tab; the rest needs the app
+      msg.x.state = "done";
+      if (it.kind === "post") { window.open("https://x.com/intent/post?text=" + encodeURIComponent(it.text), "_blank"); msg.content = "Opened X with your post filled in. Press Post there."; msg.x.quote = it.text; }
+      else msg.content = "Genie does this on X for you in the desktop app, free at xearn.com/download. In the browser I can only open X for you.";
+      save(); paint(); return;
+    }
+    msg.content = { post: "Posting to X...", reply: "Replying on X...", follow: (it.un ? "Unfollowing @" : "Following @") + it.target + "...",
+      scan: "Checking who you follow and who follows you back...", whoami: "Opening X..." }[it.kind];
+    if (it.kind === "post" || it.kind === "reply") msg.x.quote = it.text;
+    if (it.kind === "scan") msg.x.keep = it.keep;
+    xStart(msg, it);
+  }
+  function xUnfollowAll(i) {
+    var msg = cur.msgs[i]; if (!msg || !msg.x.list) return;
+    msg.content = "Unfollowing " + msg.x.list.length + " accounts, a few seconds apart, like you would by hand. You can watch in the X window.";
+    xStart(msg, { kind: "unfollow", targets: msg.x.list.slice() });
+  }
   var ev = window.__TAURI__ && window.__TAURI__.event;
-  if (ev && ev.listen) ev.listen("x-posted", function () { xClose(); toast("Posted to X"); });
+  if (ev && ev.listen) ev.listen("x-report", function (e) {
+    var r = e.payload || {};
+    if (r.id === "editor") { if (r.done) { xClose(); toast(r.ok ? "Posted to X" : (r.error || "X didn't take the post")); } return; }
+    var msg = xRuns[r.id]; if (!msg) return;
+    if (r.handle) msg.x.handle = r.handle;
+    if (r.need === "signin") msg.content = "Sign in to X in the X window. I'll carry on as soon as you're in.";
+    else if (r.progress && r.scanned) msg.content = "Checking who you follow... " + r.scanned + " so far.";
+    else if (r.progress && r.total) msg.content = "Unfollowed " + r.count + " of " + r.total + " (just now: @" + r.last + ").";
+    if (r.done) {
+      delete xRuns[r.id]; msg.x.state = "done";
+      if (!r.ok) msg.content = "That didn't go through on X: " + (r.error || "something on the page changed") + " The X window shows where it stopped.";
+      else if (r.task === "post") msg.content = "Posted to X from @" + r.handle + ".";
+      else if (r.task === "reply") msg.content = "Replied on X from @" + r.handle + ".";
+      else if (r.task === "follow") msg.content = "Done on X.";
+      else if (r.task === "whoami") msg.content = "Signed in to X as @" + r.handle + ". Tell me what to post, reply to, or clean up.";
+      else if (r.task === "scan") {
+        msg.x.list = r.list || [];
+        if (!msg.x.list.length) msg.content = "You follow " + r.following + " accounts and every one follows you back" + (msg.x.keep && msg.x.keep.length ? " (or is on your keep list)" : "") + ".";
+        else { msg.x.state = "confirm"; msg.content = "You follow " + r.following + " accounts. These " + msg.x.list.length + " don't follow you back" +
+          (msg.x.keep && msg.x.keep.length ? ", leaving out " + msg.x.keep.join(", ") : "") + ". Unfollow them?"; }
+      } else if (r.task === "unfollow") msg.content = "Unfollowed " + r.count + " of " + r.total + "." +
+        (r.skipped && r.skipped.length ? " Couldn't reach: @" + r.skipped.join(", @") + "." : "");
+    }
+    save(); paint();
+  });
 
   // ── where answers come from ────────────────────────────────────────────────────
   $("#engineStatus").onclick = function () { location.href = "settings.html#model"; };
