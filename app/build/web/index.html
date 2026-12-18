@@ -170,6 +170,19 @@ button{font:inherit;color:inherit}
 .round{width:34px;height:34px;border-radius:50%;justify-content:center;padding:0}
 .cbody{flex:1;min-height:0;background:#fff}
 .cbody iframe,.cbody img,.cbody video{width:100%;height:100%;border:0;display:block;object-fit:contain;background:#0a0a0a}
+.xm{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:center;justify-content:center;z-index:50}
+.xm.on{display:flex}
+.xbox{width:min(520px,92vw);background:#121212;border:1px solid #2a2a2a;border-radius:16px;padding:18px}
+.xbox h3{margin:0 0 4px;font-size:16px;display:flex;align-items:center;gap:8px}.xbox h3 svg{width:16px;height:16px}
+.xbox p{margin:0 0 12px;font-size:13px;color:var(--dim)}
+.xbox textarea{width:100%;min-height:140px;background:#0c0c0c;border:1px solid #2a2a2a;border-radius:10px;color:var(--ink);
+  font:15px/1.5 var(--sans);padding:10px 12px;outline:none;resize:vertical}
+.xbox textarea:focus{border-color:var(--blue)}
+.xrow{display:flex;align-items:center;gap:10px;margin-top:12px}.xrow .sp{flex:1}
+.xcount{font:12px var(--mono);color:var(--faint)}.xcount.over{color:var(--orange)}
+.xgo{background:#fff;color:#000;border:0;border-radius:999px;padding:8px 18px;font-weight:700;cursor:pointer}
+.xgo:disabled{opacity:.4;cursor:default}
+.xno{background:none;border:1px solid #333;color:var(--ink);border-radius:999px;padding:8px 14px;cursor:pointer}
 .toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#1f1f1f;border:1px solid #333;
   padding:8px 14px;border-radius:10px;font-size:13px;opacity:0;transition:opacity .25s;pointer-events:none}
 .toast.on{opacity:1}
@@ -192,6 +205,7 @@ button{font:inherit;color:inherit}
   <symbol id="i-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/></symbol>
   <symbol id="i-expand" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></symbol>
   <symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-xlogo" viewBox="0 0 24 24" fill="currentColor"><path d="M17.8 3h3.1l-6.8 7.8L22 21h-6.3l-4.9-6.4L5.2 21H2.1l7.3-8.3L1.8 3h6.4l4.4 5.9Zm-1.1 16.2h1.7L7.4 4.7H5.6Z"/></symbol>
   <symbol id="i-retry" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></symbol>
 </svg>
 
@@ -212,6 +226,7 @@ button{font:inherit;color:inherit}
     <a class="item" href="classic.html"><svg><use href="#i-agent"/></svg>Agents</a>
     <a class="item" href="classic.html#packs"><svg><use href="#i-pack"/></svg>Skill packs</a>
     <a class="item" href="settings.html#mesh"><svg><use href="#i-earn"/></svg>Earnings</a>
+    <button class="item" id="xBtn"><svg><use href="#i-xlogo"/></svg>X account</button>
     <div class="scroll">
       <div class="sec">Projects<button id="addProj" title="New project">+</button></div>
       <div id="projects"></div>
@@ -254,11 +269,19 @@ button{font:inherit;color:inherit}
     <div class="cbody" id="cbody"></div>
   </section>
 </div>
+<div class="xm" id="xm"><div class="xbox">
+  <h3><svg><use href="#i-xlogo"/></svg>Post to X</h3>
+  <p>Posts from your own X account in the X window. Edit it first if you like. If you aren't signed in, sign in there and it posts right after.</p>
+  <textarea id="xText" maxlength="4000"></textarea>
+  <div class="xrow"><span class="xcount" id="xCount">0 / 280</span><span class="sp"></span>
+    <button class="xno" id="xNo" type="button">Cancel</button><button class="xgo" id="xGo" type="button">Post</button></div>
+</div></div>
 <div class="toast" id="toast"></div>
 
 <script>
 (function () {
   var $ = function (s) { return document.querySelector(s); };
+  var core = window.__TAURI__ && window.__TAURI__.core;
   var app = $("#app"), feed = $("#feed"), say = $("#say"), send = $("#send");
   var CK = "og.app.chats", PK = "og.app.projects";
   var chats = load(CK, []), projects = load(PK, []);
@@ -391,6 +414,7 @@ button{font:inherit;color:inherit}
         (m.model ? "<div>model: " + esc(m.model) + "</div>" : "") + "</div>" +
         '<div class="body">' + md(m.content, cur.id, i) + "</div>" +
         '<div class="acts"><button class="ib" data-copy="' + i + '" title="Copy"><svg><use href="#i-copy"/></svg></button>' +
+        '<button class="ib" data-xpost="' + i + '" title="Post to X"><svg><use href="#i-xlogo"/></svg></button>' +
         (i === cur.msgs.length - 1 ? '<button class="ib" id="retry" title="Try again"><svg><use href="#i-retry"/></svg></button>' : "") +
         "</div></div>";
     });
@@ -402,6 +426,8 @@ button{font:inherit;color:inherit}
   feed.addEventListener("click", function (e) {
     var w = e.target.closest(".worked"); if (w) { w.classList.toggle("open"); return; }
     var f = e.target.closest("[data-f]"); if (f) { show(files[f.getAttribute("data-f")]); return; }
+    var xp = e.target.closest("[data-xpost]");
+    if (xp) { xCompose(plain(cur.msgs[+xp.getAttribute("data-xpost")].content)); return; }
     var c = e.target.closest("[data-copy]");
     if (c) { navigator.clipboard.writeText(cur.msgs[+c.getAttribute("data-copy")].content); toast("Copied"); return; }
     if (e.target.closest("#retry")) {
@@ -495,9 +521,34 @@ button{font:inherit;color:inherit}
     toast("Saved " + shown.name);
   };
 
+  // ── post to X, with the person's own account (no API) ─────────────────────────
+  function plain(t) {
+    return String(t).replace(/```[\s\S]*?```/g, "").replace(/\*\*([^*]+)\*\*/g, "$1").replace(/`([^`]+)`/g, "$1")
+      .replace(/^\s*[-*]\s+/gm, "- ").replace(/\n{3,}/g, "\n\n").trim();
+  }
+  function xCount() {
+    var n = $("#xText").value.length, c = $("#xCount");
+    c.textContent = n + " / 280"; c.classList.toggle("over", n > 280);
+    $("#xGo").disabled = !n;
+  }
+  function xCompose(t) { $("#xText").value = t; xCount(); $("#xm").classList.add("on"); $("#xText").focus(); }
+  function xClose() { $("#xm").classList.remove("on"); $("#xGo").textContent = "Post"; $("#xGo").disabled = false; }
+  $("#xText").addEventListener("input", xCount);
+  $("#xNo").onclick = xClose;
+  $("#xGo").onclick = function () {
+    var t = $("#xText").value.trim(); if (!t) return;
+    if (!core) { window.open("https://x.com/intent/post?text=" + encodeURIComponent(t), "_blank"); xClose(); return; }
+    $("#xGo").textContent = "Posting on X..."; $("#xGo").disabled = true;
+    core.invoke("x_post", { text: t }).catch(function (e) { toast(String(e)); xClose(); });
+  };
+  $("#xBtn").onclick = function () {
+    if (core) core.invoke("x_open"); else window.open("https://x.com/home", "_blank");
+  };
+  var ev = window.__TAURI__ && window.__TAURI__.event;
+  if (ev && ev.listen) ev.listen("x-posted", function () { xClose(); toast("Posted to X"); });
+
   // ── where answers come from ────────────────────────────────────────────────────
   $("#engineStatus").onclick = function () { location.href = "settings.html#model"; };
-  var core = window.__TAURI__ && window.__TAURI__.core;
   function status() {
     var picked = localStorage.getItem("og.ask.model") || "genie-1", el = $("#engineStatus"), lab = el.querySelector("span");
     if (picked !== "genie-1") { el.classList.remove("local"); lab.textContent = picked; return; }

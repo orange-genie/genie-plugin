@@ -17,6 +17,7 @@ use std::collections::HashMap;
 use tauri::Emitter;
 
 mod engine;
+mod xpost;
 
 const ORIGIN: &str = "https://xearn.com";
 
@@ -205,7 +206,7 @@ fn main() {
             });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![api_fetch, open_external, engine_status])
+        .invoke_handler(tauri::generate_handler![api_fetch, open_external, engine_status, xpost::x_open, xpost::x_post])
         .build(tauri::generate_context!())
         .expect("Genie 1 failed to start")
         .run(|_app, event| {
